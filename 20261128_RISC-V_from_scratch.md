@@ -513,9 +513,68 @@ LUI 與 AUIPC 共用 `imm_u`,差別只在 A 輸入與 ALU 操作。
 * **`rd` 與 `rs1` 為同一暫存器時不衝突**：
   * 單週期與五級 Pipeline 都是在前期（ID）先讀取舊的 `rs1`，最後（WB）才把 `PC + 4` 寫回 `rd`，硬體自然不會互相覆蓋。
   
-  
-  -----
-  -----
+
+-----
+-----
+
+
+# No Delay Slots:RISC-V 與 MIPS 的差異
+
+> 進度:Day 2 Step 6(Control Hazard Flush)預習
+
+## 1. 這句話的意思
+
+RISC-V 的 Branch/Jump 一旦成立,跳轉指令的**下一條指令不會執行**,程式直接從目標位址繼續。傳統 MIPS 則會多執行一條,這條就是 Delay Slot。
+
+## 2. 什麼是 Delay Slot
+
+MIPS 的 Pipeline 較早期,跳轉指令後面那條指令在分支判斷出來時已經被抓進 Pipeline。MIPS 的設計是讓它照常執行完,避免浪費一拍。
+
+```asm
+# MIPS
+beq  $t0, $t1, target
+addi $s0, $s0, 1     # Delay Slot:不管有沒有跳,這條都會執行
+...
+target:
+```
+
+因此 MIPS 編譯器要在這個位置放一條「無論跳不跳都安全」的指令,找不到就放 NOP。
+
+## 3. RISC-V 的行為
+
+```asm
+# RISC-V
+beq  x1, x2, target
+addi x3, x3, 1       # 若 beq Taken,這條不會被執行
+...
+target:
+```
+
+| 情況 | 行為 |
+|---|---|
+| Taken | PC 直接變成 `target`,`addi` 不執行 |
+| Not Taken | 繼續執行 `addi` |
+
+程式語意單純,沒有「跳了還多跑一條」的行為。
+
+## 4. 對本專案 Pipeline 的影響
+
+語意上錯抓的指令不能生效,所以硬體要負責處理:
+
+- 設計採 **Predict Not Taken**,先照順序抓後面的指令。
+- 分支在 **EX 階段**才確定,Taken 時 IF/ID 與 ID/EX 裡已經有兩條錯誤指令。
+- 這兩條必須 **Flush**(變成 NOP bubble),不能寫入 RegFile 或 DMEM。
+- 這就是規格中「Taken 時 Flush 2 拍」的原因。
+- MIPS 不需要 Flush 那一條,因為它的語意本來就要執行。
+
+## 5. 驗收題
+
+1. 若 `BEQ` 在 EX 階段 Taken,此時 IF/ID 與 ID/EX 各裝著哪一條指令(相對於 BEQ)?
+2. 若 Flush 時不小心讓 ID/EX 的那條 `SW` 繼續往下走,會造成什麼後果?
+
+
+-----
+-----
   
   ## 補充筆記：跳轉偏移量為何要「最低位補 0」與 ±1 MiB 範圍推導
 
