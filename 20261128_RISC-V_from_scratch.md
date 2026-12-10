@@ -355,6 +355,70 @@ sext 是 sign-extend（符號擴充）。
 -------
 
 
+# LUI 指令與 ALU 的 PASS_B 模式
+
+> 進度:Day 1 複習(Control 與 Datapath 筆記)
+
+## 1. LUI 要做什麼
+
+`LUI rd, imm20` 的結果:
+
+```text
+rd = {imm20, 12'b0}
+```
+
+這個 32-bit 值就是 ImmGen 對 U-type 產生的 `imm_u`:高 20 bit 取自 `inst[31:12]`,低 12 bit 補 0。
+
+```verilog
+wire [31:0] imm_u = {inst[31:12], 12'b0};
+```
+
+LUI 不需要運算,只要讓 `imm_u` 走到 WB 並寫回 `rd`。單週期 Datapath 的寫回資料來自 `ALUOut`,所以要讓 `imm_u` 從 ALU 輸出。
+
+## 2. 兩種做法
+
+### 做法一:PASS_B 模式(本專案採用)
+
+ALU 的輸入 A 通常是 `rs1` 或 `PC`,輸入 B 通常是 `rs2` 或 `imm`。PASS_B 代表 ALU 不運算,直接輸出 B:
+
+```verilog
+ALU_PASS_B: alu_out = op_b;
+```
+
+LUI 的控制設定:
+
+- B 輸入選 `imm`(`imm_u`)
+- `ALUOp` 設為 `PASS_B`
+
+結果:`alu_out = imm_u`。
+
+### 做法二:A 輸入切成 0
+
+不新增 ALU 模式,在 A 輸入的 MUX 增加常數 `0` 這一路,用現有 ADD 計算 `0 + imm_u`。
+
+### 比較
+
+| 比較項目 | PASS_B | A 切 0 |
+|---|---|---|
+| ALU 需改動 | 多一個運算模式 | 不用 |
+| A 輸入 MUX | 不用改 | 多一路常數 0 |
+| 結果 | `imm_u` | `0 + imm_u` |
+
+## 3. 補充:AUIPC
+
+`AUIPC` 的行為是 `rd = PC + imm_u`:A 選 `PC`、B 選 `imm`、ALU 做 ADD。
+
+LUI 與 AUIPC 共用 `imm_u`,差別只在 A 輸入與 ALU 操作。
+
+## 4. 驗收題
+
+1. LUI 的 `ALUSrcB`、`ALUOp`、`RegWrite`、`MemWrite` 與 WB MUX 選擇分別是什麼?
+2. 若指令是 `LUI x5, 0x12345`,x5 最後的值是多少?
+
+
+------
+------
+
 ## RV32I Integer Register-Register & NOP Instructions（R-type 運算與 `NOP` 指令）
 
 > **核心概念**：RV32I 共定義 10 條 R-type 暫存器－暫存器運算指令，全部共用同一個 `opcode`（`7'b0110011`），且可與 I-type 運算共用同一顆 ALU；標準 `NOP` 編碼為 `ADDI x0, x0, 0`（`32'h0000_0013`），不可使用全 `0` 取代。
