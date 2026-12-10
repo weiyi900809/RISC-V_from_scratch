@@ -331,7 +331,11 @@ endmodule
 | **`AUIPC`** | U-type | `rd = PC + {imm[31:12], 12'b0}`（`PC` 為該指令自身位址） | 搭配 `JALR` 或 Load/Store 做 32-bit PC 相對定址；`imm=0` 可取得當前 `PC` |
 
 ---
+sext 是 sign-extend（符號擴充）。
 
+意思:sext(imm) 把 I-type 的 12-bit 立即數擴充成 32-bit。做法是複製最高位元（imm，也就是符號位元）去填滿高位的 20 bit，數值（二補數）保持不變。
+
+---
 ### 3. RTL / Verilog 實作重點與避坑指南
 * **加法器免做溢位判斷**：直接寫 `alu_out = op_a + op_b;` 即可，不需產生 overflow flag 或 trap。
 * **`SLTIU` 勿誤做零擴充**：立即數一樣走標準 `ImmGen` 輸出號數擴充後的 32-bit 數值，進 ALU 直接做無號比較 `(op_a < op_b) ? 32'd1 : 32'd0`；有號 `SLTI` 則寫 `($signed(op_a) < $signed(op_b)) ? 32'd1 : 32'd0`。
